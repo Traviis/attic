@@ -4,6 +4,14 @@ on:
   push:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Qualification platform
+        type: choice
+        options:
+          - linux
+          - macos
+          - all
+        default: linux
       full:
         description: Run full compatibility qualification
         type: boolean
@@ -17,7 +25,7 @@ on:
       platform:
         description: Qualification platform (all, linux, or macos)
         type: string
-        default: all
+        default: linux
       full:
         type: boolean
         default: false
@@ -37,9 +45,10 @@ jobs:
       fail-fast: false
       matrix:
         os: >-
-          ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-latest"]' ||
+          ${{ fromJSON(inputs.platform == 'all' &&
+          '["ubuntu-latest","macos-latest"]' ||
           inputs.platform == 'macos' && '["macos-latest"]' ||
-          '["ubuntu-latest","macos-latest"]') }}
+          '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7.0.0
@@ -250,7 +259,7 @@ jobs:
           ATTIC_MATRIX_FILE="$matrix_file" python3 .ci/test-select-checks.py
           python3 .ci/select-checks.py "$matrix_file" >> "$GITHUB_OUTPUT"
         env:
-          QUALIFICATION_PLATFORM: ${{ inputs.platform || 'all' }}
+          QUALIFICATION_PLATFORM: ${{ inputs.platform || 'linux' }}
           FULL_QUALIFICATION: ${{ inputs.full || false }}
           INCLUDE_BENCHMARKS: ${{ inputs.benchmarks || false }}
 
