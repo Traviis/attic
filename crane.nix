@@ -20,7 +20,7 @@
 }:
 
 let
-  version = "2026.11.3";
+  version = "2026.12.0";
 
   ignoredPaths = [
     ".ci"
