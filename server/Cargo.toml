@@ -71,6 +71,7 @@ xdg = "3.0.0"
 rsa = "0.10.0-rc.18"
 
 [dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 tempfile = "3"
 opentelemetry_sdk = { version = "0.32.0", features = ["testing"] }
 

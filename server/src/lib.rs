@@ -23,6 +23,8 @@ pub mod database;
 pub mod error;
 pub mod gc;
 mod metrics;
+#[cfg(test)]
+mod http_telemetry_tests;
 mod middleware;
 mod narinfo;
 pub mod nix_manifest;
@@ -305,7 +307,7 @@ pub async fn run_api_server(
         state.config.listen.to_owned()
     };
 
-    let rest = Router::new()
+    let rest = http_telemetry(Router::new()
         .merge(api::get_router())
         .fallback(fallback)
         // middlewares
@@ -313,34 +315,7 @@ pub async fn run_api_server(
         .layer(axum::middleware::from_fn(set_visibility_header))
         .layer(axum::middleware::from_fn(init_request_state))
         .layer(axum::middleware::from_fn(restrict_host))
-        .layer(Extension(state.clone()))
-        .layer(
-            TraceLayer::new_for_http()
-                .make_span_with(|request: &axum::http::Request<_>| {
-                    tracing::info_span!(
-                        "http.request",
-                        otel.name = %format!("{} {}", request.method(), request.uri().path()),
-                        http.request.method = %request.method(),
-                        url.path = %request.uri().path(),
-                        http.response.status_code = tracing::field::Empty,
-                    )
-                })
-                .on_request(DefaultOnRequest::new().level(Level::DEBUG))
-                .on_response(
-                    |response: &axum::http::Response<_>,
-                     latency: Duration,
-                     span: &tracing::Span| {
-                        span.record("http.response.status_code", response.status().as_u16());
-                        tracing::info!(
-                            parent: span,
-                            http.response.status_code = response.status().as_u16(),
-                            duration_ms = latency.as_secs_f64() * 1000.0,
-                            "HTTP request completed"
-                        );
-                    },
-                ),
-        )
-        .layer(axum::middleware::from_fn(track_http_metrics))
+        .layer(Extension(state.clone())))
         .layer(CatchPanicLayer::new());
 
     eprintln!("Listening on {:?}...", listen);
@@ -373,6 +348,36 @@ pub async fn run_api_server(
     server_result?;
 
     Ok(())
+}
+
+fn http_telemetry(router: Router) -> Router {
+    router.layer(
+            TraceLayer::new_for_http()
+                .make_span_with(|request: &axum::http::Request<_>| {
+                    tracing::info_span!(
+                        "http.request",
+                        otel.name = %format!("{} {}", request.method(), request.uri().path()),
+                        http.request.method = %request.method(),
+                        url.path = %request.uri().path(),
+                        http.response.status_code = tracing::field::Empty,
+                    )
+                })
+                .on_request(DefaultOnRequest::new().level(Level::DEBUG))
+                .on_response(
+                    |response: &axum::http::Response<_>,
+                     latency: Duration,
+                     span: &tracing::Span| {
+                        span.record("http.response.status_code", response.status().as_u16());
+                        tracing::info!(
+                            parent: span,
+                            http.response.status_code = response.status().as_u16(),
+                            duration_ms = latency.as_secs_f64() * 1000.0,
+                            "HTTP request completed"
+                        );
+                    },
+                ),
+        )
+        .layer(axum::middleware::from_fn(track_http_metrics))
 }
 
 async fn track_http_metrics(
