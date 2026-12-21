@@ -61,6 +61,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v22
         continue-on-error: true # Self-hosted runners already have Nix installed
         with:
+          source-tag: v3.24.5
           extra-conf: |
             keep-derivations = true
             keep-outputs = true
@@ -137,6 +138,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v22
         continue-on-error: true # Self-hosted runners already have Nix installed
         with:
+          source-tag: v3.24.5
           extra-conf: |
             keep-derivations = true
             keep-outputs = true
@@ -212,6 +214,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v22
         continue-on-error: true # Self-hosted runners already have Nix installed
         with:
+          source-tag: v3.24.5
           extra-conf: |
             keep-derivations = true
             keep-outputs = true
@@ -283,6 +286,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@v22
         continue-on-error: true # Self-hosted runners already have Nix installed
         with:
+          source-tag: v3.24.5
           extra-conf: |
             keep-derivations = true
             keep-outputs = true
