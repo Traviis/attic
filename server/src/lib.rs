@@ -22,9 +22,9 @@ pub mod config;
 pub mod database;
 pub mod error;
 pub mod gc;
-mod metrics;
 #[cfg(test)]
 mod http_telemetry_tests;
+mod metrics;
 mod middleware;
 mod narinfo;
 pub mod nix_manifest;
@@ -307,16 +307,18 @@ pub async fn run_api_server(
         state.config.listen.to_owned()
     };
 
-    let rest = http_telemetry(Router::new()
-        .merge(api::get_router())
-        .fallback(fallback)
-        // middlewares
-        .layer(axum::middleware::from_fn(apply_auth))
-        .layer(axum::middleware::from_fn(set_visibility_header))
-        .layer(axum::middleware::from_fn(init_request_state))
-        .layer(axum::middleware::from_fn(restrict_host))
-        .layer(Extension(state.clone())))
-        .layer(CatchPanicLayer::new());
+    let rest = http_telemetry(
+        Router::new()
+            .merge(api::get_router())
+            .fallback(fallback)
+            // middlewares
+            .layer(axum::middleware::from_fn(apply_auth))
+            .layer(axum::middleware::from_fn(set_visibility_header))
+            .layer(axum::middleware::from_fn(init_request_state))
+            .layer(axum::middleware::from_fn(restrict_host))
+            .layer(Extension(state.clone())),
+    )
+    .layer(CatchPanicLayer::new());
 
     eprintln!("Listening on {:?}...", listen);
 
@@ -351,13 +353,16 @@ pub async fn run_api_server(
 }
 
 fn http_telemetry(router: Router) -> Router {
-    router.layer(
+    router
+        .layer(
             TraceLayer::new_for_http()
                 .make_span_with(|request: &axum::http::Request<_>| {
+                    let (method, route) = http_request_labels(request);
                     tracing::info_span!(
                         "http.request",
-                        otel.name = %format!("{} {}", request.method(), request.uri().path()),
-                        http.request.method = %request.method(),
+                        otel.name = %format!("{method} {route}"),
+                        http.request.method = method,
+                        http.route = route,
                         url.path = %request.uri().path(),
                         http.response.status_code = tracing::field::Empty,
                     )
@@ -380,17 +385,29 @@ fn http_telemetry(router: Router) -> Router {
         .layer(axum::middleware::from_fn(track_http_metrics))
 }
 
-async fn track_http_metrics(
-    request: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
+fn http_request_labels<B>(request: &axum::http::Request<B>) -> (&str, &str) {
+    // Extension methods are client-controlled, so group them into one label.
+    let method = match request.method().as_str() {
+        "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "CONNECT" | "OPTIONS" | "TRACE" | "PATCH" => {
+            request.method().as_str()
+        }
+        _ => "_OTHER",
+    };
     // MatchedPath is a router template, never a user-supplied cache name or hash.
     let route = request
         .extensions()
         .get::<axum::extract::MatchedPath>()
         .map(|path| path.as_str())
         .unwrap_or("unmatched");
-    let request_metrics = metrics::start_http_request(request.method().as_str(), route);
+    (method, route)
+}
+
+async fn track_http_metrics(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let (method, route) = http_request_labels(&request);
+    let request_metrics = metrics::start_http_request(method, route);
     let response = next.run(request).await;
     request_metrics.finish(response.status());
     response
